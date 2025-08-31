@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relate AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top left, #a855f7, transparent), radial-gradient(circle at bottom right, #5b21b6, transparent), linear-gradient(135deg, #1f2937, #111827);
+            background-size: 200% 200%;
+            animation: background-pan 10s ease-in-out infinite;
+            background-attachment: fixed;
+            color: #d1d5db;
+        }
+
+        @keyframes background-pan {
+            0% { background-position: 0% 0%; }
+            50% { background-position: 100% 100%; }
+            100% { background-position: 0% 0%; }
+        }
+
+        .chat-container {
+            height: 75vh;
+            overflow-y: auto;
+            scroll-behavior: smooth;
+            background: rgba(31, 41, 55, 0.4);
+            backdrop-filter: blur(15px) saturate(180%);
+            -webkit-backdrop-filter: blur(15px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 2rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            padding: 1.5rem;
+        }
+        
+        .message {
+            animation: fadeIn 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+            border-radius: 1.5rem;
+            position: relative;
+        }
+        
+        .message.user-message {
+            background: linear-gradient(135deg, #a855f7, #9333ea);
+        }
+
+        .message.model-message {
+            background: rgba(55, 65, 81, 0.9);
+        }
+
+        .feedback-buttons {
+            opacity: 0;
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        .message-wrapper:hover .feedback-buttons {
+            opacity: 1;
+        }
+
+        .send-button {
+            transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            background: linear-gradient(135deg, #a855f7, #9333ea);
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 9999px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 15px rgba(168, 85, 247, 0.4);
+            cursor: pointer;
+        }
+
+        .send-button:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 8px 25px rgba(168, 85, 247, 0.6);
+        }
+
+        .send-button:active {
+            transform: scale(0.95);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        #notification-box {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 1rem 2rem;
+            background-color: rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            color: white;
+            border-radius: 1.5rem;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+            z-index: 100;
+        }
+        
+        #prompt-input {
+            background: rgba(31, 41, 55, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            padding: 1rem;
+            border-radius: 9999px;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+        
+        #prompt-input::placeholder {
+            color: #9ca3af;
+        }
+
+        #loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at top left, #a855f7, transparent), radial-gradient(circle at bottom right, #5b21b6, transparent), linear-gradient(135deg, #1f2937, #111827);
+            background-size: 200% 200%;
+            animation: background-pan 10s ease-in-out infinite;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 2rem;
+            z-index: 1000;
+            opacity: 1;
+            transition: opacity 0.8s ease-in-out;
+        }
+
+        #loading-screen.fade-out {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loading-icon {
+            font-size: 5rem;
+            animation: jump 1s infinite;
+        }
+
+        @keyframes jump {
+            0%, 100% {
+                transform: translateY(0);
+                text-shadow: 0 5px 15px rgba(147, 51, 234, 0.5);
+            }
+            50% {
+                transform: translateY(-20px);
+                text-shadow: 0 15px 30px rgba(147, 51, 234, 0.7);
+            }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div id="loading-screen">
+        <div class="loading-icon">💬</div>
+        <p id="loading-text" class="mt-4 text-xl md:text-2xl font-semibold text-center"></p>
+    </div>
+
+    <div class="w-full max-w-4xl flex flex-col h-full bg-transparent rounded-3xl overflow-hidden p-6">
+        <div class="text-center mb-6">
+            <h1 class="text-4xl font-extrabold text-white tracking-tight">Relate AI</h1>
+            <p class="text-lg text-gray-400 mt-2">Your empathetic companion for relationship advice.</p>
+        </div>
+        
+        <div id="chat-history" class="chat-container mb-4 flex flex-col">
+            <!-- Initial message will be dynamically added here -->
+        </div>
+
+        <div class="flex items-center gap-4 mt-auto">
+            <textarea id="prompt-input" rows="1" class="flex-grow resize-none focus:outline-none focus:ring-4 focus:ring-purple-500 transition duration-300 placeholder-gray-400" placeholder="Ask for advice..."></textarea>
+            <button id="send-button" class="font-bold rounded-full focus:outline-none focus:ring-4 focus:ring-purple-500">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-send transform -rotate-45 text-white"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+            </button>
+        </div>
+
+        <div id="loading-indicator" class="mt-4 hidden">
+            <div class="flex items-center justify-center">
+                <svg class="animate-spin -ml-1 mr-3 h-6 w-6 text-purple-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span class="text-gray-400">Thinking...</span>
+            </div>
+        </div>
+    </div>
+    
+    <div id="notification-box" class="hidden"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        const chatHistoryContainer = document.getElementById('chat-history');
+        const promptInput = document.getElementById('prompt-input');
+        const sendButton = document.getElementById('send-button');
+        const loadingIndicator = document.getElementById('loading-indicator');
+
+        const loadingMessages = [
+            "Getting Relate AI ready...",
+            "Tuning the AI to your preferences...",
+            "Connecting to the emotional support network...",
+            "Just a moment..."
+        ];
+
+        const initialGreeting = "Hello there! I'm Relate AI, your friendly relationship companion. I'm here to listen and offer some guidance. Feel free to share what's on your mind. 😊";
+        
+        const systemPrompt = "You are Relate AI, an empathetic companion for relationship advice. Your responses should be compassionate, understanding, and helpful. Do not give any legal or medical advice. Keep your responses concise and focused on the user's emotional well-being and practical communication strategies. Use a friendly and conversational tone.";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : '';
+        
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let isAuthReady = false;
+
+        // Function to authenticate the user
+        const authenticate = async () => {
+            try {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                isAuthReady = true;
+                console.log("Firebase authenticated successfully.");
+            } catch (error) {
+                console.error("Firebase authentication failed:", error);
+            }
+        };
+
+        const addMessageToChat = (text, role) => {
+            const messageWrapper = document.createElement('div');
+            messageWrapper.classList.add('message-wrapper', 'my-4', 'flex', 'items-end');
+            
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message', 'p-4', 'rounded-xl', 'max-w-md', 'shadow-lg', 'transform', 'transition-transform', 'duration-300', 'hover:scale-[1.01]');
+            
+            messageDiv.innerHTML = text.replace(/\n/g, '<br>');
+
+            if (role === 'user') {
+                messageDiv.classList.add('bg-purple-600', 'text-white', 'ml-auto', 'rounded-br-none');
+                messageWrapper.classList.add('justify-end');
+                messageWrapper.appendChild(messageDiv);
+            } else {
+                messageDiv.classList.add('bg-gray-800', 'text-white', 'mr-auto', 'rounded-bl-none', 'shadow-xl');
+                messageWrapper.classList.add('justify-start');
+                
+                const feedbackButtons = document.createElement('div');
+                feedbackButtons.classList.add('feedback-buttons', 'ml-2', 'flex', 'space-x-2', 'transition-opacity', 'duration-300', 'opacity-0');
+                feedbackButtons.innerHTML = `
+                    <button class="feedback-button p-1 rounded-full hover:bg-gray-700 transition-colors duration-200" onclick="copyToClipboard(this)">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-copy text-gray-400 hover:text-white"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                    </button>
+                `;
+                messageWrapper.appendChild(messageDiv);
+                messageWrapper.appendChild(feedbackButtons);
+            }
+            
+            chatHistoryContainer.appendChild(messageWrapper);
+            chatHistoryContainer.scrollTop = chatHistoryContainer.scrollHeight;
+        };
+
+        window.copyToClipboard = (button) => {
+            const messageDiv = button.closest('.message-wrapper').querySelector('.message');
+            const textToCopy = messageDiv.innerText;
+            const tempTextarea = document.createElement('textarea');
+            tempTextarea.value = textToCopy;
+            document.body.appendChild(tempTextarea);
+            tempTextarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempTextarea);
+            showNotification('Copied to clipboard!');
+        };
+        
+        const showNotification = (message) => {
+            const notificationBox = document.getElementById('notification-box');
+            notificationBox.textContent = message;
+            notificationBox.classList.remove('hidden');
+            notificationBox.style.opacity = 1;
+            setTimeout(() => {
+                notificationBox.style.opacity = 0;
+                setTimeout(() => {
+                    notificationBox.classList.add('hidden');
+                }, 500);
+            }, 2000);
+        };
+
+        const sendMessage = async () => {
+            const userPrompt = promptInput.value.trim();
+            if (!userPrompt || !isAuthReady) return;
+
+            addMessageToChat(userPrompt, 'user');
+            
+            promptInput.value = '';
+            loadingIndicator.classList.remove('hidden');
+            sendButton.disabled = true;
+
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userPrompt }] }],
+                tools: [{ "google_search": {} }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            let responseText = "An error occurred. Please try again.";
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    const candidate = result.candidates?.[0];
+                    if (candidate && candidate.content?.parts?.[0]?.text) {
+                        responseText = candidate.content.parts[0].text;
+                    } else {
+                        responseText = "No text generated.";
+                    }
+                } else {
+                    const errorData = await response.json();
+                    console.error('API Error:', errorData);
+                    responseText = `An API error occurred: ${response.status} ${response.statusText}`;
+                }
+            } catch (error) {
+                console.error('Fetch error:', error);
+                responseText = `An error occurred: ${error.message}`;
+            }
+
+            addMessageToChat(responseText, 'model');
+
+            loadingIndicator.classList.add('hidden');
+            sendButton.disabled = false;
+            promptInput.focus();
+            promptInput.style.height = 'auto';
+        };
+
+        const setupApp = () => {
+            addMessageToChat(initialGreeting, 'model');
+            promptInput.addEventListener('input', () => {
+                promptInput.style.height = 'auto';
+                promptInput.style.height = promptInput.scrollHeight + 'px';
+            });
+
+            sendButton.addEventListener('click', sendMessage);
+            promptInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+        };
+
+        window.onload = async function() {
+            const loadingScreen = document.getElementById('loading-screen');
+            const loadingText = document.getElementById('loading-text');
+            let messageIndex = 0;
+
+            const updateLoadingText = () => {
+                loadingText.textContent = loadingMessages[messageIndex];
+                messageIndex = (messageIndex + 1) % loadingMessages.length;
+            };
+
+            updateLoadingText();
+            const intervalId = setInterval(updateLoadingText, 1200);
+
+            await authenticate();
+            
+            clearInterval(intervalId);
+            loadingScreen.classList.add('fade-out');
+            loadingScreen.addEventListener('transitionend', () => {
+                loadingScreen.style.display = 'none';
+                setupApp();
+            }, { once: true });
+        };
+    </script>
+</body>
+</html>
